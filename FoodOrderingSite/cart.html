@@ -1006,27 +1006,27 @@ async function applyCoupon(){
   const btn = document.getElementById('applyCouponBtn');
   const code = (input.value || '').trim().toUpperCase();
   if(!code){ toast('Please enter a coupon code', 'warning', 'fa-tag'); input.focus(); return; }
+  if(!COUPONS[code]){ toast(`"${code}" is not a valid coupon code`, 'error', 'fa-tag'); return; }
+
   btn.disabled = true;
   const oldHTML = btn.innerHTML;
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking...';
+
   const lines = cartLines();
-  const subtotal = lines.reduce((s,l) => l.f.is_available === false ? s : s + effPrice(l.f)*l.qty, 0);
-  /* Backend-authoritative validation in production (Flask /coupons/validate). */
+  const subtotal = lines.reduce((s,l) => l.f.is_available===false ? s : s + effPrice(l.f)*l.qty, 0);
+  /* Demo validation — backend remains authoritative for coupon validity */
   const remote = await apiFetch('/coupons/validate', { method:'POST', body: JSON.stringify({ code, subtotal }) });
   await demo(true, 650);
-  let valid = false, reason = '';
-  if(remote && typeof remote.valid === 'boolean'){ valid = remote.valid; reason = remote.reason || ''; }
-  else{
-    const c = COUPONS[code];
-    const rw = getActiveRewardCodes().find(r => r.code === code);
-    if(c){ if(subtotal >= c.min) valid = true; else reason = `${code} requires a minimum order of ₹${c.min}`; }
-    else if(rw) valid = true;
-    else reason = `"${code}" is not a valid coupon code`;
-  }
+  const valid = remote ? !!remote.valid : (subtotal >= COUPONS[code].min);
+
   btn.disabled = false; btn.innerHTML = oldHTML;
-  if(!valid){ toast(reason || 'Invalid coupon code', 'error', 'fa-tag'); return; }
+
+  if(!valid){
+    toast(`${code} requires a minimum order of ₹${COUPONS[code].min}`, 'error', 'fa-tag');
+    return;
+  }
   setCoupon(code);
-  toast(`Coupon ${code} applied`, 'success', 'fa-tag');
+  toast(`Coupon ${code} applied — ${COUPONS[code].desc}`, 'success', 'fa-tag');
   renderCart(false);
 }
 
@@ -1042,8 +1042,6 @@ document.getElementById('checkoutBtn').addEventListener('click', () => {
 async function init(){
   renderSidebarUser(); renderCities(); renderNotifs(); updateCartBadge();
   window.addEventListener('storage', () => { updateCartBadge(); renderCart(false); });
- 
-refreshCouponHint();
 
   if(!requireAuth()) return;
 
